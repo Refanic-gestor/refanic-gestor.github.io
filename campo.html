@@ -63,6 +63,7 @@ input[type=text],input[type=search]{width:100%}
 .sec{border:1px solid var(--ln);background:var(--sf2);border-radius:9px;padding:7px 12px;font-weight:600}
 .pill{display:inline-block;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:700;white-space:nowrap}
 .pill.ok{background:var(--oks);color:var(--ok)}.pill.wa{background:var(--was);color:var(--wa)}.pill.bad{background:var(--bads);color:var(--bad)}
+.pill.cod{background:#e8eefc;color:#1d3a8a;font-size:11px;padding:1px 7px}
 .pill.mu{background:var(--sf2);color:var(--mut);border:1px solid var(--ln)}
 .msg{border-radius:11px;padding:11px 13px;font-weight:600;font-size:14px;background:var(--was);color:var(--wa)}
 .msg.ok{background:var(--oks);color:var(--ok)}
@@ -157,6 +158,8 @@ function entrar() {
   call('init').then(function (d) {
     U = d; guardaLocal('pin_' + K, PIN);
     S.fecha = d.hoy; S.ruta = d.rutas.length ? d.rutas[0].codigo : '';
+    d.grupos = d.grupos || [];
+    if (d.grupos.length && d.rol !== 'admin' && d.rol !== 'supervisor') S.ruta = d.grupos[0].codigo;
     S.tab = d.rutas.length ? 'hoy' : 'equipo';
     pintaNav(); ir(S.tab);
   }).catch(function (e) { PIN = ''; guardaLocal('pin_' + K, ''); pidePin(e.message); });
@@ -178,8 +181,11 @@ function ir(tab) {
   ({ hoy: cargaDia, semana: cargaSemana, rb: cargaRB, equipo: cargaEquipo })[tab]();
 }
 function selRuta() {
+  var ops = U.grupos.concat(U.rutas), enG = {};
+  U.grupos.forEach(function (g) { g.codigo.split('+').forEach(function (c) { enG[c] = 1; }); });
   if (U.rutas.length < 2) return '<div class="sub">' + esc(U.rutas[0].nombre) + '</div>';
-  return '<select id="selruta" aria-label="Ruta">' + U.rutas.map(function (r) { return '<option value="' + esc(r.codigo) + '"' + (r.codigo === S.ruta ? ' selected' : '') + '>' + esc(r.nombre) + '</option>'; }).join('') + '</select>';
+  if (U.grupos.length === 1 && U.rutas.every(function (r) { return enG[r.codigo]; }) && S.ruta === U.grupos[0].codigo) return '<div class="sub">Tus rutas: ' + esc(U.grupos[0].nombre) + '</div>';
+  return '<select id="selruta" aria-label="Ruta">' + ops.map(function (r) { return '<option value="' + esc(r.codigo) + '"' + (r.codigo === S.ruta ? ' selected' : '') + '>' + esc(r.nombre) + '</option>'; }).join('') + '</select>';
 }
 document.addEventListener('change', function (e) {
   if (e.target.id === 'selruta') { S.ruta = e.target.value; S.cambios = {}; S.cart = null; ir(S.tab); }
@@ -208,7 +214,7 @@ function resumen() {
 function chips(txt) { return txt.split('|').filter(Boolean).map(function (f) { return '<em>' + esc(f) + '</em>'; }).join(''); }
 function tarjeta(x, i) {
   var ed = S.dia.editable ? '' : ' disabled', sel = x.mot ? x.mot.split('|') : [];
-  var h = '<div class="card cli ' + esc(x.est) + '" id="cli' + i + '"><div><b>' + esc(x.n) + '</b> <span class="sub num">' + esc(x.c) + '</span>' + (x.extra ? ' <span class="pill mu">Fuera de ruta</span>' : '') + (x.diario ? ' <span class="pill mu">Cobro diario</span>' : '') + (x.rep ? ' <span class="pill mu">Reprogramado del ' + fechaTxt(x.rep) + '</span>' : '') +
+  var h = '<div class="card cli ' + esc(x.est) + '" id="cli' + i + '"><div><b>' + esc(x.n) + '</b> <span class="sub num">' + esc(x.c) + '</span>' + (S.dia.grupo && x.r ? ' <span class="pill cod num">Ruta ' + esc(x.r) + '</span>' : '') + (x.extra ? ' <span class="pill mu">Fuera de ruta</span>' : '') + (x.diario ? ' <span class="pill mu">Cobro diario</span>' : '') + (x.rep ? ' <span class="pill mu">Reprogramado del ' + fechaTxt(x.rep) + '</span>' : '') +
     (x.extra && S.dia.editable ? '<button class="x" data-quitar="' + i + '" aria-label="Quitar este cliente de hoy" style="float:right">×</button>' : '') + '<span class="okg" id="okg' + i + '" aria-live="polite"></span></div>';
   if (x.pend) h += '<div class="foco">En foco, pendiente:' + chips(x.pend) + '</div>';
   if (x.nc) h += '<div class="foco nc">No compra:' + chips(x.nc) + '</div>';
@@ -268,7 +274,7 @@ function listaAgregar() {
   var h = '', n = 0;
   S.cart.forEach(function (c) {
     if (n >= 15 || ya[c[0]] || (c[1].toLowerCase().indexOf(q) < 0 && c[0].indexOf(q) < 0)) return;
-    n++; h += '<div class="act"><div><b>' + esc(c[1]) + '</b><div class="sub num">' + esc(c[0]) + (c[2] ? ' · ' + esc(c[2]) : '') + '</div></div><button class="sec" ' + (S.add === 'tel' ? 'data-telcli' : 'data-addcli') + '="' + esc(c[0]) + '">' + (S.add === 'tel' ? 'Registrar' : 'Agregar') + '</button></div>';
+    n++; h += '<div class="act"><div><b>' + esc(c[1]) + '</b><div class="sub num">' + esc(c[0]) + (c[2] ? ' · ' + esc(c[2]) : '') + (S.cartG && c[5] ? ' · Ruta ' + esc(c[5]) : '') + '</div></div><button class="sec" ' + (S.add === 'tel' ? 'data-telcli' : 'data-addcli') + '="' + esc(c[0]) + '">' + (S.add === 'tel' ? 'Registrar' : 'Agregar') + '</button></div>';
   });
   z.innerHTML = h || '<div class="sub">No hay más clientes con ese nombre en tu ruta.</div>';
 }
@@ -383,7 +389,7 @@ function guardaJust(b) {
 }
 function guardaVisita(i) {
   var x = S.dia.items[i];
-  call('visita', { ruta: S.ruta, fecha: S.dia.fecha, cliente: x.c, est: x.est, mot: x.mot, obs: x.obs, cob: x.cob })
+  call('visita', { ruta: S.ruta, r: x.r, fecha: S.dia.fecha, cliente: x.c, est: x.est, mot: x.mot, obs: x.obs, cob: x.cob })
     .then(function () {
       var g = $('okg' + i); if (!g) return;
       g.textContent = 'Guardado ✓';
@@ -413,14 +419,14 @@ $('main').addEventListener('click', function (e) {
   if (b.dataset.tipo) {
     S.add = b.dataset.tipo; pintaActs();
     if (S.add === 'cartera' || S.add === 'tel') {
-      if (!S.cart) call('ruta', { ruta: S.ruta }).then(function (d) { S.cart = d.clientes; listaAgregar(); }).catch(falla);
+      if (!S.cart) call('ruta', { ruta: S.ruta }).then(function (d) { S.cart = d.clientes; S.cartG = d.grupo; listaAgregar(); }).catch(falla);
       listaAgregar(); $('qa').focus();
     }
     return;
   }
   if (b.dataset.addcli) {
     var c = S.cart.filter(function (z) { return z[0] === b.dataset.addcli; })[0]; if (!c) return;
-    S.dia.items.push({ c: c[0], n: c[1], m: c[2], pend: '', nc: '', est: '', mot: '', obs: '', cob: '', extra: 1 });
+    S.dia.items.push({ c: c[0], r: c[5] || '', n: c[1], m: c[2], pend: '', nc: '', est: '', mot: '', obs: '', cob: '', extra: 1 });
     S.add = ''; S.qa = ''; pintaDia();
     var el = $('cli' + (S.dia.items.length - 1)); if (el) el.scrollIntoView({ block: 'center' });
     return;
@@ -428,7 +434,7 @@ $('main').addEventListener('click', function (e) {
   if (b.dataset.telcli) {
     var tc = S.cart.filter(function (z) { return z[0] === b.dataset.telcli; })[0]; if (!tc) return;
     b.disabled = true;
-    call('actividad', { ruta: S.ruta, fecha: S.dia.fecha, tipo: 'tel', nombre: tc[1] + ' (' + tc[0] + ')', det: '' })
+    call('actividad', { ruta: S.ruta, r: tc[5] || '', fecha: S.dia.fecha, tipo: 'tel', nombre: tc[1] + ' (' + tc[0] + ')', det: '' })
       .then(function (a) { S.dia.acts.push(a); S.add = ''; S.qa = ''; pintaActs(); cabeceraDia(); }).catch(function (e) { b.disabled = false; falla(e); });
     return;
   }
@@ -575,7 +581,7 @@ function listaRB() {
     if (S.filtro === 'rea' && x[3]) return;
     if (q && x[1].toLowerCase().indexOf(q) < 0) return;
     if (!x[4].length) x[4].push([0, 'S']);
-    h += '<div class="rb"><div><b>' + esc(x[1]) + '</b><div class="sub num">' + esc(x[0]) + (x[2] ? ' · ' + esc(x[2]) : '') + (x[3] ? '' : ' <span class="in">Sin compra en 6 meses</span>') + '</div></div><div class="slots">';
+    h += '<div class="rb"><div><b>' + esc(x[1]) + '</b><div class="sub num">' + esc(x[0]) + (x[2] ? ' · ' + esc(x[2]) : '') + (S.rb.grupo && x[5] ? ' <span class="pill cod">Ruta ' + esc(x[5]) + '</span>' : '') + (x[3] ? '' : ' <span class="in">Sin compra en 6 meses</span>') + '</div></div><div class="slots">';
     var diario = x[4].some(function (s) { return s[1] === 'D'; });
     x[4].forEach(function (s, k) {
       h += '<div class="slot2">' + (s[1] === 'D' ? '<select disabled aria-label="Día de visita"><option>Lun a Vie</option></select>' : '<select data-rb="' + i + '" data-k="' + k + '" data-campo="dia" aria-label="Día de visita">' + DIASC.map(function (d, j) { return '<option value="' + j + '"' + (j === s[0] ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>') +
@@ -609,7 +615,7 @@ function cargaEquipo() {
       '<div><b>' + t.ped + '</b><span>con pedido</span></div><div><b>' + t.cob + '</b><span>cobros</span></div><div><b>' + t.adic + '</b><span>fuera de ruta</span></div><div><b>' + t.tel + '</b><span>pedidos por teléfono</span></div><div><b>' + t.act + '</b><span>actividades</span></div></div>' +
       '<div class="sub" style="margin-top:8px">Cumplimiento: visitas hechas (con pedido, sin pedido o cerrada) de las programadas. Efectividad: pedido = 1, solo cobro = ' + d.pesoCobro + ', sobre visitas atendidas. Plan corto (lunes a viernes): menos de ' + d.minVis + ' programadas o menos del ' + Math.round(d.pctNormal * 100) + '% de su promedio normal.</div></div>';
     if (d.pendientes && d.pendientes.length) {
-      var mes = {}; d.filas.forEach(function (f) { mes[f.ruta] = f.permMes; });
+      var mes = {}; d.filas.forEach(function (f) { mes[f.ruta] = f.permMes; (f.det || []).forEach(function (x) { mes[x.ruta] = f.permMes; }); });
       h += '<div class="card permc"><h3>Permisos por aprobar (' + d.pendientes.length + ')</h3>' + d.pendientes.map(function (p) {
         return '<div style="padding:8px 0;border-top:1px solid var(--ln)"><b>' + esc(p.nombre) + '</b><div class="sub">' + fechaTxt(p.fecha) + ' · ' + esc(p.tipo) + ' · ' +
           (p.alcance === 'medio' ? 'medio día desde las ' + esc(p.desde) + ' (' + p.hechas + ' visitas hechas, ' + p.pendientes + ' pendientes)' : 'día completo') + '</div>' +
@@ -625,6 +631,7 @@ function cargaEquipo() {
       else if (f.perm && f.perm.estado === 'aprobado' && f.perm.alcance === 'medio') { k = 'mu'; tx = 'Medio día: ' + f.perm.tipo; } else if (!f.plan) { k = 'mu'; tx = 'Sin ruta cargada'; }
       else if (!f.marc && !f.act) { k = 'bad'; tx = 'Sin actualizar'; } else if (p >= 80) { k = 'ok'; tx = 'Al día'; } else { k = 'wa'; tx = 'En curso'; }
       h += '<tr><td><b>' + esc(f.nombre) + '</b><div class="sub">' + esc(f.sup) + '</div>' +
+        (f.det ? '<div class="sub num">' + f.det.map(function (x) { return x.ruta + ': ' + x.hechas + '/' + x.plan; }).join(' · ') + '</div>' : '') +
         (f.corto ? '<div class="jtx ' + (f.just ? '' : 'bad') + '">Plan corto: ' + f.plan + ' (su normal: ' + Math.round(f.normal) + ')' + (f.just ? '. ' + esc(f.just) : ', sin justificar') + '</div>' : '') + '</td><td class="num">' + (f.plan ? p + '% <span class="sub">(' + f.hechas + '/' + f.plan + ')</span>' + (f.diario ? '<div class="sub">incl. ' + f.diario + ' cobro diario</div>' : '') : '–') + '</td>' +
         '<td class="num">' + (f.atend ? pct(f.pts, f.atend) + '%' : '–') + '</td><td class="num">' + f.ped + '</td><td class="num">' + f.tel + '</td><td class="num">' + f.cob + '</td>' +
         '<td class="num">' + f.cerr + (f.repet ? ' <span class="pill wa" title="Clientes cerrados también en su visita anterior">' + f.repet + ' repetida' + (f.repet > 1 ? 's' : '') + '</span>' : '') + '</td>' +
@@ -633,7 +640,7 @@ function cargaEquipo() {
     h += '</tbody></table></div></div>';
     if (d.puedeCubrir) {
       h += '<div class="card"><h3>Asignar cobertura a un rotativo</h3><div class="sub" style="margin-bottom:8px">Para vacaciones o rutas vacantes. La persona verá esa ruta en su app durante esas fechas.</div>' +
-        '<div style="display:flex;flex-direction:column;gap:8px"><select id="cruta" aria-label="Ruta">' + d.filas.map(function (f) { return '<option value="' + esc(f.ruta) + '">' + esc(f.nombre) + '</option>'; }).join('') + '</select>' +
+        '<div style="display:flex;flex-direction:column;gap:8px"><select id="cruta" aria-label="Ruta">' + (d.rutasCob || d.filas).map(function (f) { return '<option value="' + esc(f.ruta) + '">' + esc(f.nombre) + '</option>'; }).join('') + '</select>' +
         '<select id="cusr" aria-label="Rotativo">' + d.rotativos.map(function (r) { return '<option value="' + esc(r.id) + '">' + esc(r.nombre) + '</option>'; }).join('') + '</select>' +
         '<div class="fila"><label class="sub">Desde <input type="date" id="cdesde" value="' + aISO(U.hoy) + '"></label><label class="sub">Hasta <input type="date" id="chasta" value="' + aISO(U.hoy) + '"></label></div>' +
         '<button class="pri" id="btncob">Asignar cobertura</button></div>';
